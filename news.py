@@ -3,7 +3,6 @@ import re
 import html
 import asyncio
 import requests
-import unicodedata
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -22,16 +21,11 @@ SESSION = os.environ["TELEGRAM_SESSION"]
 
 
 # =====================================
-# 2. 이름 정리
+# 2. 텔레그램 대화방 정보
 # =====================================
 
-def normalize_name(name):
-    if not name:
-        return ""
-
-    name = unicodedata.normalize("NFKC", name)
-
-    return "".join(name.split()).casefold()
+TARGET_NAME = "건 안"
+TARGET_ID = 1145876325
 
 
 # =====================================
@@ -67,7 +61,7 @@ def get_news():
 
 
 # =====================================
-# 4. 텔레그램 실행
+# 4. 메인 실행
 # =====================================
 
 async def main():
@@ -91,53 +85,24 @@ async def main():
         # 대화방 찾기
         dialogs = await client.get_dialogs(limit=None)
 
-        target_name = "안 건"
-
-        target = None
-
-        for d in dialogs:
-
-            if not d.is_user:
-                continue
-
-            entity = d.entity
-
-            first_name = getattr(
-                entity, "first_name", ""
-            ) or ""
-
-            last_name = getattr(
-                entity, "last_name", ""
-            ) or ""
-
-            full_name = f"{first_name} {last_name}".strip()
-
-            names = [
-                d.name or "",
-                full_name,
-                first_name
-            ]
-
-            if any(
-                normalize_name(name) == normalize_name(target_name)
-                for name in names
-                if name
-            ):
-
-                target = d
-                break
+        target = next(
+            (
+                d for d in dialogs
+                if d.is_user and d.id == TARGET_ID
+            ),
+            None
+        )
 
         if target is None:
-
             raise Exception(
-                "텔레그램 대화방을 찾지 못했습니다."
+                f"대화방을 찾지 못했습니다: {TARGET_NAME} / {TARGET_ID}"
             )
 
         print(f"대화방 연결 성공: {target.name}")
 
 
         # =================================
-        # 5. 이미 전송한 뉴스 확인
+        # 5. 기존 뉴스 중복 확인
         # =================================
 
         sent_links = set()
@@ -149,18 +114,13 @@ async def main():
 
         for msg in sent_messages:
 
-            # 일반 URL 확인
             if msg.message:
 
                 for word in msg.message.split():
 
-                    if word.startswith("https://"):
+                    if word.startswith(("https://", "http://")):
+                        sent_links.add(word.rstrip(".,)"))
 
-                        sent_links.add(
-                            word.rstrip(".,)")
-                        )
-
-            # 제목에 숨겨진 하이퍼링크 확인
             for entity in (msg.entities or []):
 
                 link = getattr(entity, "url", None)
@@ -169,12 +129,12 @@ async def main():
                     sent_links.add(link)
 
         print(
-            f"기존 뉴스 {len(sent_links)}개 확인 완료"
+            f"기존 뉴스 링크 {len(sent_links)}개 확인 완료"
         )
 
 
         # =================================
-        # 6. 새로운 뉴스만 발송
+        # 6. 새로운 뉴스 발송
         # =================================
 
         sent_count = 0
@@ -183,10 +143,7 @@ async def main():
 
             link = item.get("link", "")
 
-            if not link:
-                continue
-
-            if link in sent_links:
+            if not link or link in sent_links:
                 continue
 
             raw_title = item.get("title", "")
@@ -202,7 +159,6 @@ async def main():
                 flags=re.IGNORECASE
             )
 
-            # 텔레그램 HTML 안전 처리
             safe_title = html.escape(title)
 
             safe_link = html.escape(
@@ -210,7 +166,7 @@ async def main():
                 quote=True
             )
 
-            # 제목 자체에 하이퍼링크 적용
+            # 제목 클릭 시 원문 이동
             message = (
                 f'<a href="{safe_link}">'
                 f'{safe_title}</a>'
@@ -224,10 +180,9 @@ async def main():
             )
 
             sent_links.add(link)
-
             sent_count += 1
 
-            print(f"전송 완료: {title}")
+            print(f"뉴스 전송 완료: {title}")
 
             await asyncio.sleep(1)
 
@@ -247,4 +202,3 @@ async def main():
 # =====================================
 
 asyncio.run(main())
-
