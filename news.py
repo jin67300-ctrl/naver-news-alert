@@ -3,6 +3,7 @@ import os
 import requests
 import asyncio
 import unicodedata
+import html
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -83,10 +84,6 @@ async def main():
 
     try:
 
-        # =================================
-        # 5. 텔레그램 대화방 찾기
-        # =================================
-
         print("텔레그램 대화방 검색 시작")
 
         dialogs = await client.get_dialogs(limit=None)
@@ -101,9 +98,17 @@ async def main():
 
             entity = d.entity
 
-            first_name = getattr(entity, "first_name", "") or ""
-            last_name = getattr(entity, "last_name", "") or ""
-            username = getattr(entity, "username", "") or ""
+            first_name = getattr(
+                entity, "first_name", ""
+            ) or ""
+
+            last_name = getattr(
+                entity, "last_name", ""
+            ) or ""
+
+            username = getattr(
+                entity, "username", ""
+            ) or ""
 
             full_name = f"{first_name} {last_name}".strip()
 
@@ -130,10 +135,7 @@ async def main():
             for d in dialogs:
 
                 if d.is_user and d.name:
-
-                    print(
-                        f"이름: {d.name!r}, ID: {d.id}"
-                    )
+                    print(f"이름: {d.name!r}, ID: {d.id}")
 
             raise Exception(
                 "건 안 대화방을 찾지 못했습니다."
@@ -143,7 +145,7 @@ async def main():
 
 
         # =================================
-        # 6. 기존 뉴스 링크 확인
+        # 5. 기존 뉴스 링크 확인
         # =================================
 
         sent_messages = await client.get_messages(
@@ -167,11 +169,13 @@ async def main():
                     if "naver.com" in link:
                         sent_links.add(link)
 
-        print(f"기존 뉴스 링크 {len(sent_links)}개 확인")
+        print(
+            f"기존 뉴스 링크 {len(sent_links)}개 확인"
+        )
 
 
         # =================================
-        # 7. 새로운 뉴스 전송
+        # 6. 새로운 뉴스 전송
         # =================================
 
         sent_count = 0
@@ -187,28 +191,26 @@ async def main():
                 continue
 
             title = item.get("title", "")
-            description = item.get("description", "")
 
             title = (
                 title.replace("<b>", "")
                 .replace("</b>", "")
             )
 
-            description = (
-                description.replace("<b>", "")
-                .replace("</b>", "")
-            )
+            # HTML 특수문자 처리
+            safe_title = html.escape(title)
 
+            # 제목 자체에 뉴스 링크 연결
             message = (
-                f"📰 네이버 속보\n\n"
-                f"{title}\n\n"
-                f"{description}\n\n"
-                f"{link}"
+                f'📰 <a href="{html.escape(link, quote=True)}">'
+                f'{safe_title}</a>'
             )
 
             await client.send_message(
                 target,
-                message
+                message,
+                parse_mode="html",
+                link_preview=False
             )
 
             sent_links.add(link)
@@ -229,7 +231,7 @@ async def main():
 
 
 # =====================================
-# 8. 실행
+# 7. 실행
 # =====================================
 
 asyncio.run(main())
