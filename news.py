@@ -39,7 +39,6 @@ def normalize_name(name):
 
 async def main():
 
-    # 네이버 뉴스 검색
     print("네이버 뉴스 검색 시작")
 
     url = "https://naverapihub.apigw.ntruss.com/search/v1/news"
@@ -69,6 +68,7 @@ async def main():
 
     print(f"뉴스 {len(news)}개 검색 완료")
 
+
     # =================================
     # 4. 텔레그램 연결
     # =================================
@@ -91,15 +91,15 @@ async def main():
 
         dialogs = await client.get_dialogs(limit=None)
 
-        target_name = "안 건"
+        target_name = "건 안"
         target = None
 
         for d in dialogs:
 
-            entity = d.entity
-
             if not d.is_user:
                 continue
+
+            entity = d.entity
 
             first_name = getattr(entity, "first_name", "") or ""
             last_name = getattr(entity, "last_name", "") or ""
@@ -119,6 +119,7 @@ async def main():
                 for name in names
                 if name
             ):
+
                 target = d
                 break
 
@@ -126,30 +127,20 @@ async def main():
 
             print("대화방을 찾지 못했습니다.")
 
-            print("확인 가능한 대화방 이름:")
-
-            count = 0
-
             for d in dialogs:
 
                 if d.is_user and d.name:
 
                     print(
-                        f"이름: {d.name!r}, "
-                        f"ID: {d.id}"
+                        f"이름: {d.name!r}, ID: {d.id}"
                     )
 
-                    count += 1
-
-                    if count >= 30:
-                        break
-
             raise Exception(
-                "안 건 대화방을 찾지 못했습니다. "
-                "대화방 이름을 확인하세요."
+                "건 안 대화방을 찾지 못했습니다."
             )
 
         print(f"대화방 연결 성공: {target.name}")
+
 
         # =================================
         # 6. 기존 뉴스 링크 확인
@@ -177,6 +168,7 @@ async def main():
                         sent_links.add(link)
 
         print(f"기존 뉴스 링크 {len(sent_links)}개 확인")
+
 
         # =================================
         # 7. 새로운 뉴스 전송
@@ -227,6 +219,7 @@ async def main():
             await asyncio.sleep(1)
 
         print(f"전체 전송 완료: {sent_count}개")
+
 
     finally:
 
