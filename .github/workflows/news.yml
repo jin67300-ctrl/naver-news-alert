@@ -1,9 +1,8 @@
-
 name: Naver News Alert
 
 on:
   schedule:
-    - cron: '1,11,21,31,41,51 * * * *'
+    - cron: '2,12,22,32,42,52 * * * *'
 
   workflow_dispatch:
 
