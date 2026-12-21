@@ -8,7 +8,10 @@ from telethon import TelegramClient
 from telethon.sessions import StringSession
 
 
-# 1. 환경변수 설정
+# =====================================
+# 1. 환경변수
+# =====================================
+
 NAVER_ID = os.environ["NAVER_CLIENT_ID"]
 NAVER_SECRET = os.environ["NAVER_CLIENT_SECRET"]
 
@@ -17,19 +20,28 @@ API_HASH = os.environ["TELEGRAM_API_HASH"]
 SESSION = os.environ["TELEGRAM_SESSION"]
 
 
-# 2. 대화방 이름 정리
+# =====================================
+# 2. 이름 정리
+# =====================================
+
 def normalize_name(name):
     if not name:
         return ""
 
-    return "".join(
-        unicodedata.normalize("NFKC", name).split()
-    ).casefold()
+    name = unicodedata.normalize("NFKC", name)
 
+    return "".join(name.split()).casefold()
+
+
+# =====================================
+# 3. 메인 실행
+# =====================================
 
 async def main():
 
-    # 3. 네이버 뉴스 검색
+    # 네이버 뉴스 검색
+    print("네이버 뉴스 검색 시작")
+
     url = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 
     headers = {
@@ -55,7 +67,12 @@ async def main():
 
     news = response.json().get("items", [])
 
-    # 4. 텔레그램 개인 계정 연결
+    print(f"뉴스 {len(news)}개 검색 완료")
+
+    # =================================
+    # 4. 텔레그램 연결
+    # =================================
+
     client = TelegramClient(
         StringSession(SESSION),
         API_ID,
@@ -66,33 +83,78 @@ async def main():
 
     try:
 
-        # 5. 개인 대화방 찾기
-        dialogs = await client.get_dialogs()
+        # =================================
+        # 5. 텔레그램 대화방 찾기
+        # =================================
+
+        print("텔레그램 대화방 검색 시작")
+
+        dialogs = await client.get_dialogs(limit=None)
 
         target_name = "안 건"
         target = None
 
-        print("텔레그램 대화방 확인 시작")
-
         for d in dialogs:
 
-            if d.is_user:
+            entity = d.entity
 
-                print(f"대화방 이름: {d.name!r}")
+            if not d.is_user:
+                continue
 
-                if normalize_name(d.name) == normalize_name(target_name):
-                    target = d
-                    break
+            first_name = getattr(entity, "first_name", "") or ""
+            last_name = getattr(entity, "last_name", "") or ""
+            username = getattr(entity, "username", "") or ""
+
+            full_name = f"{first_name} {last_name}".strip()
+
+            names = [
+                d.name or "",
+                full_name,
+                first_name,
+                username
+            ]
+
+            if any(
+                normalize_name(name) == normalize_name(target_name)
+                for name in names
+                if name
+            ):
+                target = d
+                break
 
         if target is None:
+
+            print("대화방을 찾지 못했습니다.")
+
+            print("확인 가능한 대화방 이름:")
+
+            count = 0
+
+            for d in dialogs:
+
+                if d.is_user and d.name:
+
+                    print(
+                        f"이름: {d.name!r}, "
+                        f"ID: {d.id}"
+                    )
+
+                    count += 1
+
+                    if count >= 30:
+                        break
+
             raise Exception(
                 "안 건 대화방을 찾지 못했습니다. "
-                "텔레그램 대화방 이름을 확인하세요."
+                "대화방 이름을 확인하세요."
             )
 
-        print(f"대화방 찾기 성공: {target.name}")
+        print(f"대화방 연결 성공: {target.name}")
 
-        # 6. 기존에 보낸 뉴스 링크 확인
+        # =================================
+        # 6. 기존 뉴스 링크 확인
+        # =================================
+
         sent_messages = await client.get_messages(
             target,
             limit=100
@@ -107,14 +169,21 @@ async def main():
 
             for word in msg.message.split():
 
-                if "https://" in word or "http://" in word:
+                if word.startswith("https://") or word.startswith("http://"):
 
-                    link = word.strip(".,)")
+                    link = word.rstrip(".,)")
 
                     if "naver.com" in link:
                         sent_links.add(link)
 
+        print(f"기존 뉴스 링크 {len(sent_links)}개 확인")
+
+        # =================================
         # 7. 새로운 뉴스 전송
+        # =================================
+
+        sent_count = 0
+
         for item in reversed(news):
 
             link = item.get("link", "")
@@ -128,8 +197,15 @@ async def main():
             title = item.get("title", "")
             description = item.get("description", "")
 
-            title = title.replace("<b>", "").replace("</b>", "")
-            description = description.replace("<b>", "").replace("</b>", "")
+            title = (
+                title.replace("<b>", "")
+                .replace("</b>", "")
+            )
+
+            description = (
+                description.replace("<b>", "")
+                .replace("</b>", "")
+            )
 
             message = (
                 f"📰 네이버 속보\n\n"
@@ -144,11 +220,23 @@ async def main():
             )
 
             sent_links.add(link)
+            sent_count += 1
+
+            print(f"뉴스 전송 완료: {title}")
 
             await asyncio.sleep(1)
 
+        print(f"전체 전송 완료: {sent_count}개")
+
     finally:
+
         await client.disconnect()
 
+        print("텔레그램 연결 종료")
+
+
+# =====================================
+# 8. 실행
+# =====================================
 
 asyncio.run(main())
