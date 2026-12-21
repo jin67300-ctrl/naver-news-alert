@@ -1,9 +1,9 @@
-
 import os
-import requests
-import asyncio
-import unicodedata
+import re
 import html
+import asyncio
+import requests
+import unicodedata
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -35,12 +35,10 @@ def normalize_name(name):
 
 
 # =====================================
-# 3. 메인 실행
+# 3. 네이버 뉴스 검색
 # =====================================
 
-async def main():
-
-    print("네이버 뉴스 검색 시작")
+def get_news():
 
     url = "https://naverapihub.apigw.ntruss.com/search/v1/news"
 
@@ -65,14 +63,20 @@ async def main():
 
     response.raise_for_status()
 
-    news = response.json().get("items", [])
+    return response.json().get("items", [])
+
+
+# =====================================
+# 4. 텔레그램 실행
+# =====================================
+
+async def main():
+
+    print("네이버 속보 검색 시작")
+
+    news = get_news()
 
     print(f"뉴스 {len(news)}개 검색 완료")
-
-
-    # =================================
-    # 4. 텔레그램 연결
-    # =================================
 
     client = TelegramClient(
         StringSession(SESSION),
@@ -84,11 +88,11 @@ async def main():
 
     try:
 
-        print("텔레그램 대화방 검색 시작")
-
+        # 대화방 찾기
         dialogs = await client.get_dialogs(limit=None)
 
-        target_name = "건 안"
+        target_name = "안 건"
+
         target = None
 
         for d in dialogs:
@@ -106,17 +110,12 @@ async def main():
                 entity, "last_name", ""
             ) or ""
 
-            username = getattr(
-                entity, "username", ""
-            ) or ""
-
             full_name = f"{first_name} {last_name}".strip()
 
             names = [
                 d.name or "",
                 full_name,
-                first_name,
-                username
+                first_name
             ]
 
             if any(
@@ -130,52 +129,52 @@ async def main():
 
         if target is None:
 
-            print("대화방을 찾지 못했습니다.")
-
-            for d in dialogs:
-
-                if d.is_user and d.name:
-                    print(f"이름: {d.name!r}, ID: {d.id}")
-
             raise Exception(
-                "건 안 대화방을 찾지 못했습니다."
+                "텔레그램 대화방을 찾지 못했습니다."
             )
 
         print(f"대화방 연결 성공: {target.name}")
 
 
         # =================================
-        # 5. 기존 뉴스 링크 확인
+        # 5. 이미 전송한 뉴스 확인
         # =================================
-
-        sent_messages = await client.get_messages(
-            target,
-            limit=100
-        )
 
         sent_links = set()
 
+        sent_messages = await client.get_messages(
+            target,
+            limit=500
+        )
+
         for msg in sent_messages:
 
-            if not msg.message:
-                continue
+            # 일반 URL 확인
+            if msg.message:
 
-            for word in msg.message.split():
+                for word in msg.message.split():
 
-                if word.startswith("https://") or word.startswith("http://"):
+                    if word.startswith("https://"):
 
-                    link = word.rstrip(".,)")
+                        sent_links.add(
+                            word.rstrip(".,)")
+                        )
 
-                    if "naver.com" in link:
-                        sent_links.add(link)
+            # 제목에 숨겨진 하이퍼링크 확인
+            for entity in (msg.entities or []):
+
+                link = getattr(entity, "url", None)
+
+                if link:
+                    sent_links.add(link)
 
         print(
-            f"기존 뉴스 링크 {len(sent_links)}개 확인"
+            f"기존 뉴스 {len(sent_links)}개 확인 완료"
         )
 
 
         # =================================
-        # 6. 새로운 뉴스 전송
+        # 6. 새로운 뉴스만 발송
         # =================================
 
         sent_count = 0
@@ -190,19 +189,30 @@ async def main():
             if link in sent_links:
                 continue
 
-            title = item.get("title", "")
+            raw_title = item.get("title", "")
 
-            title = (
-                title.replace("<b>", "")
-                .replace("</b>", "")
+            # HTML 특수문자 복원
+            title = html.unescape(raw_title)
+
+            # 네이버 강조 태그 제거
+            title = re.sub(
+                r"</?b>",
+                "",
+                title,
+                flags=re.IGNORECASE
             )
 
-            # HTML 특수문자 처리
+            # 텔레그램 HTML 안전 처리
             safe_title = html.escape(title)
 
-            # 제목 자체에 뉴스 링크 연결
+            safe_link = html.escape(
+                link,
+                quote=True
+            )
+
+            # 제목 자체에 하이퍼링크 적용
             message = (
-                f'📰 <a href="{html.escape(link, quote=True)}">'
+                f'<a href="{safe_link}">'
                 f'{safe_title}</a>'
             )
 
@@ -214,14 +224,16 @@ async def main():
             )
 
             sent_links.add(link)
+
             sent_count += 1
 
-            print(f"뉴스 전송 완료: {title}")
+            print(f"전송 완료: {title}")
 
             await asyncio.sleep(1)
 
-        print(f"전체 전송 완료: {sent_count}개")
-
+        print(
+            f"작업 완료: 새로운 뉴스 {sent_count}개 발송"
+        )
 
     finally:
 
@@ -235,3 +247,4 @@ async def main():
 # =====================================
 
 asyncio.run(main())
+
