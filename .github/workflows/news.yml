@@ -1,9 +1,9 @@
-
 name: Naver News Alert
 
 on:
   schedule:
     - cron: '*/10 * * * *'
+
   workflow_dispatch:
 
 permissions:
@@ -28,7 +28,8 @@ jobs:
           python-version: '3.11'
 
       - name: Install packages
-        run: pip install requests telethon
+        run: |
+          pip install requests telethon
 
       - name: Run news alert
         env:
@@ -38,4 +39,3 @@ jobs:
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           TELEGRAM_SESSION: ${{ secrets.TELEGRAM_SESSION }}
         run: python news.py
-
